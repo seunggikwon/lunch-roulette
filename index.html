@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>팀 점심 메뉴 룰렛</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;700&display=swap');
+        
+        body {
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+            background-color: #FAFAFA;
+            color: #333;
+        }
+
+        .roulette-container {
+            position: relative;
+            width: 320px;
+            height: 320px;
+            margin: 0 auto;
+        }
+
+        .roulette-pointer {
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            width: 0;
+            height: 0;
+            border-left: 15px solid transparent;
+            border-right: 15px solid transparent;
+            border-top: 25px solid #333;
+            filter: drop-shadow(0 2px 2px rgba(0,0,0,0.1));
+        }
+
+        .result-card-animation {
+            animation: scaleUp 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes scaleUp {
+            from { transform: scale(0.8); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        .pastel-1 { background-color: #FFB3BA; }
+        .pastel-2 { background-color: #FFDFBA; }
+        .pastel-3 { background-color: #FFFFBA; }
+        .pastel-4 { background-color: #BAFFC9; }
+        .pastel-5 { background-color: #BAE1FF; }
+        .pastel-6 { background-color: #D4BAFF; }
+
+        input:focus { outline: none; border-color: #333; }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #DDD;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-[480px] mx-auto bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
+        
+        <!-- Header -->
+        <header class="pt-8 pb-4 text-center">
+            <h1 class="text-2xl font-bold mb-1">🍜 팀 점심 메뉴 룰렛</h1>
+            <p class="text-gray-400 text-sm">오늘 뭐 먹지? 고민 끝!</p>
+        </header>
+
+        <!-- Roulette Section -->
+        <div class="p-6">
+            <div id="rouletteApp" class="flex flex-col items-center">
+                
+                <div class="roulette-container mb-8">
+                    <div class="roulette-pointer"></div>
+                    <canvas id="wheelCanvas" width="320" height="320" class="rounded-full shadow-lg"></canvas>
+                </div>
+
+                <div id="actionArea" class="w-full space-y-3">
+                    <button id="spinBtn" class="w-full py-5 bg-black text-white text-xl font-bold rounded-2xl hover:bg-gray-800 transition-colors shadow-lg active:scale-95">
+                        돌려!
+                    </button>
+                    
+                    <div id="resultDisplay" class="hidden text-center space-y-4 pt-4 result-card-animation">
+                        <div class="bg-gray-50 rounded-2xl p-6 border border-gray-100">
+                            <p class="text-gray-500 text-sm mb-1">오늘의 점심 메뉴는?</p>
+                            <h2 id="winnerName" class="text-[36px] font-bold text-black break-keep">--</h2>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-3">
+                            <button id="downloadBtn" class="py-3 px-4 bg-white border border-gray-200 text-gray-600 font-semibold rounded-xl hover:bg-gray-50 transition-colors flex items-center justify-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                                이미지 저장
+                            </button>
+                            <button id="resetBtn" class="py-3 px-4 bg-white border border-gray-200 text-gray-600 font-semibold rounded-xl hover:bg-gray-50 transition-colors">
+                                다시 돌리기
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Menu Management -->
+                <div id="configSection" class="w-full mt-10">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-bold text-lg">메뉴 설정</h3>
+                        <span id="menuCount" class="text-sm text-gray-400">10개</span>
+                    </div>
+
+                    <div class="flex gap-2 mb-4">
+                        <input id="newMenuInput" type="text" placeholder="새 메뉴 입력" maxlength="10" class="flex-1 px-4 py-3 bg-gray-50 border border-gray-100 rounded-xl text-lg">
+                        <button id="addMenuBtn" class="px-5 py-3 bg-black text-white rounded-xl font-bold">추가</button>
+                    </div>
+
+                    <div id="menuList" class="flex flex-wrap gap-2 max-h-[150px] overflow-y-auto custom-scrollbar pr-2">
+                        <!-- Menu items will be injected here -->
+                    </div>
+                </div>
+
+                <!-- History -->
+                <div id="historySection" class="w-full mt-8 pt-8 border-t border-gray-50">
+                    <h3 class="font-bold text-gray-400 text-sm mb-3">최근 결과</h3>
+                    <div id="historyList" class="space-y-2">
+                        <p class="text-sm text-gray-300 italic">아직 기록이 없습니다.</p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+        
+        <footer class="pb-8 text-center">
+            <p class="text-[12px] text-gray-300 uppercase tracking-widest font-semibold">Lunch Roulette Team Edition</p>
+        </footer>
+    </div>
+
+    <!-- Hidden Canvas for Image Generation -->
+    <canvas id="exportCanvas" width="800" height="800" class="hidden"></canvas>
+
+    <script>
+        // Data
+        let menus = ['김치찌개', '된장찌개', '비빔밥', '냉면', '짜장면', '짬뽕', '돈까스', '초밥', '샐러드', '떡볶이'];
+        let history = [];
+        const colors = [
+            '#FFB3BA', '#FFDFBA', '#FFFFBA', '#BAFFC9', '#BAE1FF', 
+            '#D4BAFF', '#FFB3E6', '#C1FFD7', '#FFE4E1', '#E6E6FA'
+        ];
+
+        // UI Elements
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spinBtn');
+        const resultDisplay = document.getElementById('resultDisplay');
+        const winnerName = document.getElementById('winnerName');
+        const resetBtn = document.getElementById('resetBtn');
+        const addMenuBtn = document.getElementById('addMenuBtn');
+        const newMenuInput = document.getElementById('newMenuInput');
+        const menuListDiv = document.getElementById('menuList');
+        const historyListDiv = document.getElementById('historyList');
+        const downloadBtn = document.getElementById('downloadBtn');
+
+        let isSpinning = false;
+        let rotation = 0;
+
+        // Init
+        function init() {
+            renderMenuList();
+            drawWheel(0);
+        }
+
+        // Draw Wheel
+        function drawWheel(angle) {
+            const numSegments = menus.length;
+            const segmentAngle = (2 * Math.PI) / numSegments;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = 0; i < numSegments; i++) {
+                const currentAngle = angle + i * segmentAngle;
+                
+                // Segment
+                ctx.beginPath();
+                ctx.moveTo(160, 160);
+                ctx.arc(160, 160, 158, currentAngle, currentAngle + segmentAngle);
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.fill();
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                // Text
+                ctx.save();
+                ctx.translate(160, 160);
+                ctx.rotate(currentAngle + segmentAngle / 2);
+                ctx.textAlign = 'right';
+                ctx.fillStyle = '#444';
+                ctx.font = 'bold 18px Pretendard';
+                // Adjust text position based on length
+                const text = menus[i];
+                ctx.fillText(text, 140, 10);
+                ctx.restore();
+            }
+            
+            // Center Circle
+            ctx.beginPath();
+            ctx.arc(160, 160, 15, 0, Math.PI * 2);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // Animation Logic
+        function spin() {
+            if (isSpinning || menus.length < 2) return;
+
+            isSpinning = true;
+            spinBtn.disabled = true;
+            spinBtn.classList.add('opacity-50');
+            resultDisplay.classList.add('hidden');
+
+            const spinDuration = 3000 + Math.random() * 2000;
+            const startRotation = rotation;
+            const extraRotation = 10 + Math.random() * 10;
+            const targetRotation = startRotation + (Math.PI * 2 * extraRotation);
+            const startTime = performance.now();
+
+            function animate(currentTime) {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / spinDuration, 1);
+                
+                // Easing out cubic
+                const easeOut = 1 - Math.pow(1 - progress, 3);
+                rotation = startRotation + (targetRotation - startRotation) * easeOut;
+                
+                drawWheel(rotation);
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    finishSpin();
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        function finishSpin() {
+            isSpinning = false;
+            spinBtn.classList.remove('opacity-50');
+            spinBtn.classList.add('hidden');
+            resultDisplay.classList.remove('hidden');
+
+            // Calculate winner
+            const numSegments = menus.length;
+            const segmentAngle = (2 * Math.PI) / numSegments;
+            // The pointer is at 1.5 * PI (top center)
+            const normalizedRotation = (rotation % (Math.PI * 2));
+            // Find which segment is under the pointer (top center is 270 deg or 1.5 * PI)
+            // But since the wheel rotates clockwise, we subtract the rotation
+            let winningIndex = Math.floor((1.5 * Math.PI - normalizedRotation) / segmentAngle) % numSegments;
+            if (winningIndex < 0) winningIndex += numSegments;
+
+            const winner = menus[winningIndex];
+            winnerName.innerText = winner;
+
+            // Add to history
+            history.unshift({name: winner, time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})});
+            if (history.length > 3) history.pop();
+            renderHistory();
+
+            // Confetti
+            confetti({
+                particleCount: 150,
+                spread: 70,
+                origin: { y: 0.6 },
+                colors: colors
+            });
+        }
+
+        // Menu Management
+        function renderMenuList() {
+            document.getElementById('menuCount').innerText = `${menus.length}개`;
+            menuListDiv.innerHTML = '';
+            menus.forEach((menu, index) => {
+                const tag = document.createElement('div');
+                tag.className = 'flex items-center gap-1 px-3 py-1.5 bg-gray-100 rounded-lg text-[16px] font-medium transition-all hover:bg-gray-200';
+                tag.innerHTML = `
+                    <span>${menu}</span>
+                    <button onclick="removeMenu(${index})" class="text-gray-400 hover:text-red-500 ml-1">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                `;
+                menuListDiv.appendChild(tag);
+            });
+            drawWheel(rotation);
+        }
+
+        function removeMenu(index) {
+            if (menus.length <= 2) {
+                alert('최소 2개의 메뉴는 있어야 합니다.');
+                return;
+            }
+            menus.splice(index, 1);
+            renderMenuList();
+        }
+
+        addMenuBtn.onclick = () => {
+            const val = newMenuInput.value.trim();
+            if (val && !menus.includes(val)) {
+                menus.push(val);
+                newMenuInput.value = '';
+                renderMenuList();
+            }
+        };
+
+        newMenuInput.onkeypress = (e) => {
+            if (e.key === 'Enter') addMenuBtn.onclick();
+        };
+
+        // History
+        function renderHistory() {
+            if (history.length === 0) return;
+            historyListDiv.innerHTML = '';
+            history.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'flex justify-between items-center bg-gray-50 px-4 py-3 rounded-xl border border-gray-100';
+                div.innerHTML = `
+                    <span class="font-bold text-lg">${item.name}</span>
+                    <span class="text-xs text-gray-400">${item.time}</span>
+                `;
+                historyListDiv.appendChild(div);
+            });
+        }
+
+        // Download Image
+        downloadBtn.onclick = () => {
+            const expCanvas = document.getElementById('exportCanvas');
+            const ectx = expCanvas.getContext('2d');
+            const menuName = winnerName.innerText;
+            const today = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+
+            // Background
+            ectx.fillStyle = '#FFFFFF';
+            ectx.fillRect(0, 0, 800, 800);
+
+            // Pattern or Accent
+            ectx.fillStyle = '#FAFAFA';
+            ectx.fillRect(0, 0, 800, 200);
+
+            // Main Text Group
+            ectx.textAlign = 'center';
+            ectx.textBaseline = 'middle';
+
+            // Category Label
+            ectx.fillStyle = '#999999';
+            ectx.font = 'bold 24px Pretendard';
+            ectx.fillText('TODAY\'S LUNCH', 400, 300);
+
+            // Menu Name
+            ectx.fillStyle = '#000000';
+            ectx.font = 'bold 84px Pretendard';
+            ectx.fillText(menuName, 400, 420);
+
+            // Divider
+            ectx.strokeStyle = '#EEEEEE';
+            ectx.lineWidth = 2;
+            ectx.beginPath();
+            ectx.moveTo(300, 520);
+            ectx.lineTo(500, 520);
+            ectx.stroke();
+
+            // Date & App Info
+            ectx.fillStyle = '#BBBBBB';
+            ectx.font = '500 20px Pretendard';
+            ectx.fillText(today, 400, 580);
+            
+            ectx.font = 'bold 16px Pretendard';
+            ectx.fillText('TEAM LUNCH ROULETTE', 400, 750);
+
+            // Convert to download
+            const link = document.createElement('a');
+            link.download = `lunch-menu-${menuName}.png`;
+            link.href = expCanvas.toDataURL('image/png');
+            link.click();
+        };
+
+        // Reset
+        resetBtn.onclick = () => {
+            resultDisplay.classList.add('hidden');
+            spinBtn.classList.remove('hidden');
+            winnerName.innerText = '--';
+        };
+
+        spinBtn.onclick = spin;
+
+        // Start
+        window.onload = init;
+    </script>
+</body>
+</html>
